@@ -518,6 +518,32 @@ def add_residual_capital_ocupacao(
  
     return df
  
+def add_residual_capital_educacao(
+    df: pd.DataFrame,
+    target_col: str = "MEDIA_TOTAL",
+    n_splits: int = 5,
+    threshold: float = 1.0,
+) -> pd.DataFrame:
+    """
+    Modela o desempenho esperado SOMENTE pelo capital educacional dos pais (OOF).
+
+    Colunas geradas:
+        RESIDUAL_EDUCACAO          — resíduo contínuo (z-score dos resíduos).
+        PARADOXO_EDUCACAO          — 1 se pais elite intelectual E filho < -t*σ.
+        CONVERGENCIA_EDUCACAO      — 1 se pais elite intelectual E filho > +t*σ.
+    """
+    df = df.copy()
+    residuos = _calcular_residuos_oof(df, OOF_FEATURES_EDUCACAO, target_col, n_splits)
+    std = residuos.std()
+
+    df["RESIDUAL_EDUCACAO"] = (residuos / std).round(4)
+
+    elite_edu = df["PAIS_ELITE_INTELECTUAL"] == 1
+    df["PARADOXO_EDUCACAO"]    = (elite_edu & (residuos < -threshold * std)).astype("int8")
+    df["CONVERGENCIA_EDUCACAO"] = (elite_edu & (residuos >  threshold * std)).astype("int8")
+
+    return df
+
 def add_gap_intergeracional(
     df: pd.DataFrame,
     target_col: str = "MEDIA_TOTAL",
@@ -526,24 +552,24 @@ def add_gap_intergeracional(
     """
     GAP_INTERGERACIONAL_SCORE: resíduo OOF do modelo que usa capital
     combinado dos pais (educação + ocupação + renda + escola) como preditores.
- 
+
     Interpreta o quanto o filho supera (positivo) ou fica abaixo (negativo)
     do desempenho esperado dado TODO o capital familiar — sem tocar no target.
- 
+
     CAPITAL_FAMILIAR_NORM: capital educacional dos pais normalizado 0–1.
         Feature auxiliar que o modelo pode usar diretamente.
     """
     df = df.copy()
- 
+
     # Feature auxiliar limpa: capital educacional dos pais (sem target)
     df["CAPITAL_FAMILIAR_NORM"] = (df["PAIS_ESCOLARIDADE_MAX"].fillna(0) / 6.0).round(4)
- 
+
     residuos = _calcular_residuos_oof(
         df, OOF_FEATURES_CAPITAL_COMBINADO, target_col, n_splits
     )
     std = residuos.std()
     df["GAP_INTERGERACIONAL_SCORE"] = (residuos / std).round(4)
- 
+
     return df
  
  
@@ -686,6 +712,7 @@ PIPELINE: list[callable] = [
     add_resiliencia_social,
     # paradoxos & convergências via resíduos OOF (sem leakage)
     add_residual_capital_ocupacao,
+    add_residual_capital_educacao,
     add_gap_intergeracional,
     # perfis de capital (apenas preditores)
     add_perfis_capital,
