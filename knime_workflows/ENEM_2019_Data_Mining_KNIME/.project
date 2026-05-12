@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<projectDescription>
+	<name>ENEM_2019_Data_Mining_KNIME</name>
+	<comment></comment>
+	<projects/>
+	<buildSpec/>
+	<natures><nature>org.knime.workbench.ui.KNIMEProjectNature</nature></natures>
+</projectDescription>
