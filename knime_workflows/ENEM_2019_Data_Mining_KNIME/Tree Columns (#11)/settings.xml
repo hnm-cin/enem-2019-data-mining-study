@@ -6,7 +6,8 @@
 <config key="model">
 <config key="column-filter">
 <entry key="filter-type" type="xstring" value="STANDARD"/>
-<config key="included_names"><entry key="array-size" type="xint" value="14"/><entry key="0" type="xstring" value="ATRASO_ESCOLAR"/>
+<config key="included_names"><entry key="array-size" type="xint" value="14"/>
+<entry key="0" type="xstring" value="ATRASO_ESCOLAR"/>
 <entry key="1" type="xstring" value="STATUS_EDUCACIONAL"/>
 <entry key="2" type="xstring" value="ESCOLARIDADE_PAI_NIVEL"/>
 <entry key="3" type="xstring" value="ESCOLARIDADE_MAE_NIVEL"/>

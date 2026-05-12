@@ -11,7 +11,7 @@
 <entry key="lastEdited-when" type="xstring" value="2026-05-12 00:00:00 -0300"/>
 </config>
 <config key="nodeAnnotation">
-<entry key="text" type="xstring" value="Workflow KNIME nativo: nenhum script Python e chamado. KPIs via Rule Engine + GroupBy; arvore navegavel via Decision Tree Learner + Decision Tree View."/>
+<entry key="text" type="xstring" value="Workflow KNIME nativo: nenhum script Python e chamado. KPIs via Rule Engine + GroupBy; arvores navegaveis para Decision Tree e regressao logistica."/>
 <entry key="bgcolor" type="xint" value="16777164"/>
 <entry key="x-coordinate" type="xint" value="40"/>
 <entry key="y-coordinate" type="xint" value="70"/>
@@ -24,7 +24,7 @@
 <entry key="annotation-version" type="xint" value="20151123"/>
 <config key="styles"/>
 </config>
-<entry key="customDescription" type="xstring" value="Workflow nativo KNIME para KPIs de negocio e arvore navegavel do ENEM 2019 a partir do CSV consolidado."/>
+<entry key="customDescription" type="xstring" value="Workflow nativo KNIME para KPIs de negocio, Decision Tree e arvore navegavel da regressao logistica do ENEM 2019."/>
 <entry key="state" type="xstring" value="IDLE"/>
 <config key="workflow_credentials"/>
 <config key="nodes">

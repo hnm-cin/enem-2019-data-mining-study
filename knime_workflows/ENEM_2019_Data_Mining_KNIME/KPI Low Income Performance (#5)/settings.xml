@@ -4,7 +4,8 @@
 <config key="flow_stack"/>
 <config key="internal_node_subsettings"><entry key="memory_policy" type="xstring" value="CacheSmallInMemory"/></config>
 <config key="model">
-<config key="rules"><entry key="array-size" type="xint" value="3"/><entry key="0" type="xstring" value="$RENDA_FAMILIAR_PER_CAPITA$ &lt;= 178.2143 AND $MEDIA_TOTAL$ &gt;= 700 =&gt; &quot;baixa_renda_alto_desempenho&quot;"/>
+<config key="rules"><entry key="array-size" type="xint" value="3"/>
+<entry key="0" type="xstring" value="$RENDA_FAMILIAR_PER_CAPITA$ &lt;= 178.2143 AND $MEDIA_TOTAL$ &gt;= 700 =&gt; &quot;baixa_renda_alto_desempenho&quot;"/>
 <entry key="1" type="xstring" value="$RENDA_FAMILIAR_PER_CAPITA$ &lt;= 178.2143 =&gt; &quot;baixa_renda_demais&quot;"/>
 <entry key="2" type="xstring" value="TRUE =&gt; &quot;fora_baixa_renda&quot;"/></config>
 <entry key="new-column-name" type="xstring" value="KPI_BAIXA_RENDA"/>

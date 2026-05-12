@@ -3,11 +3,12 @@
 This workflow does not call the project's Python scripts. It reads the
 consolidated CSV, derives KPI helper columns with Rule Engine nodes, computes
 KPI aggregation tables with GroupBy nodes, trains a KNIME Decision Tree, and
-connects it to KNIME's native Decision Tree View.
+builds a second navigable tree that explains the Logistic Regression predictor.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import html
 import shutil
 import zipfile
@@ -50,83 +51,127 @@ LOGREG_FEATURE_COLUMNS = [
 LOGREG_PREDICTION_COLUMN = "ALTO_DESEMPENHO_LABEL (prediction)"
 
 
+@dataclass(frozen=True)
+class NodeSpec:
+    node_id: int
+    name: str
+    x: int
+    y: int
+    width: int = 120
+    height: int = 80
+
+
+@dataclass(frozen=True)
+class ConnectionSpec:
+    source: int
+    dest: int
+    source_port: int = 1
+    dest_port: int = 1
+
+
+WORKFLOW_NODES = [
+    NodeSpec(1, "CSV Reader", 60, 180, 110, 80),
+    NodeSpec(2, "KPI Has Computer", 230, 180, 140, 80),
+    NodeSpec(3, "KPI Has Internet", 420, 180, 140, 80),
+    NodeSpec(4, "KPI Vulnerability Group", 610, 180, 160, 80),
+    NodeSpec(5, "KPI Low Income Performance", 820, 180, 190, 80),
+    NodeSpec(6, "Tree Target Label", 1050, 180, 150, 80),
+    NodeSpec(7, "KPI Computer Means", 230, 340, 150, 80),
+    NodeSpec(8, "KPI Internet Means", 420, 340, 150, 80),
+    NodeSpec(9, "KPI Vulnerability Means", 610, 340, 170, 80),
+    NodeSpec(10, "KPI Low Income Counts", 820, 340, 180, 80),
+    NodeSpec(11, "Tree Columns", 1050, 340, 130, 80),
+    NodeSpec(12, "Partitioning", 1240, 340, 130, 80),
+    NodeSpec(13, "Decision Tree Learner", 1430, 300, 160, 90),
+    NodeSpec(14, "Decision Tree View", 1630, 300, 150, 90),
+    NodeSpec(15, "Logistic Regression Learner", 1240, 500, 180, 90),
+    NodeSpec(16, "Logistic Regression Predictor", 1470, 500, 190, 90),
+    NodeSpec(17, "Logistic Surrogate Columns", 1690, 500, 180, 90),
+    NodeSpec(18, "Logistic Regression Tree Learner", 1910, 500, 210, 90),
+    NodeSpec(19, "Logistic Regression Tree View", 2150, 500, 200, 90),
+]
+
+WORKFLOW_CONNECTIONS = [
+    ConnectionSpec(1, 2),
+    ConnectionSpec(2, 3),
+    ConnectionSpec(3, 4),
+    ConnectionSpec(4, 5),
+    ConnectionSpec(5, 6),
+    ConnectionSpec(6, 7),
+    ConnectionSpec(6, 8),
+    ConnectionSpec(6, 9),
+    ConnectionSpec(6, 10),
+    ConnectionSpec(6, 11),
+    ConnectionSpec(11, 12),
+    ConnectionSpec(12, 13),
+    ConnectionSpec(13, 14),
+    ConnectionSpec(12, 15),
+    ConnectionSpec(15, 16, 1, 1),
+    ConnectionSpec(11, 16, 1, 2),
+    ConnectionSpec(16, 17),
+    ConnectionSpec(17, 18),
+    ConnectionSpec(18, 19),
+]
+
+
 def x(value: str) -> str:
     return html.escape(value, quote=True).replace("\n", "%%00010")
 
 
-def node_ref(node_id: int, name: str, xpos: int, ypos: int, width: int = 120, height: int = 80) -> str:
-    return f"""<config key="node_{node_id}">
-<entry key="id" type="xint" value="{node_id}"/>
-<entry key="node_settings_file" type="xstring" value="{x(name)} (#{node_id})/settings.xml"/>
+def string_array_entries(values: list[str]) -> str:
+    entries = [f'<entry key="array-size" type="xint" value="{len(values)}"/>']
+    entries.extend(
+        f'<entry key="{index}" type="xstring" value="{x(value)}"/>'
+        for index, value in enumerate(values)
+    )
+    return "\n".join(entries)
+
+
+def ports_xml(count: int = 1) -> str:
+    port_configs = "\n".join(
+        f'<config key="port_{index}"><entry key="index" type="xint" value="{index}"/>'
+        '<entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>'
+        for index in range(1, count + 1)
+    )
+    return f"<config key=\"ports\">\n{port_configs}\n</config>"
+
+
+def node_ref(node: NodeSpec) -> str:
+    return f"""<config key="node_{node.node_id}">
+<entry key="id" type="xint" value="{node.node_id}"/>
+<entry key="node_settings_file" type="xstring" value="{x(node.name)} (#{node.node_id})/settings.xml"/>
 <entry key="node_is_meta" type="xboolean" value="false"/>
 <entry key="node_type" type="xstring" value="NativeNode"/>
 <entry key="ui_classname" type="xstring" value="org.knime.core.node.workflow.NodeUIInformation"/>
 <config key="ui_settings">
 <config key="extrainfo.node.bounds">
 <entry key="array-size" type="xint" value="4"/>
-<entry key="0" type="xint" value="{xpos}"/>
-<entry key="1" type="xint" value="{ypos}"/>
-<entry key="2" type="xint" value="{width}"/>
-<entry key="3" type="xint" value="{height}"/>
+<entry key="0" type="xint" value="{node.x}"/>
+<entry key="1" type="xint" value="{node.y}"/>
+<entry key="2" type="xint" value="{node.width}"/>
+<entry key="3" type="xint" value="{node.height}"/>
 </config>
 </config>
 </config>
 """
 
 
-def conn(idx: int, source: int, dest: int, source_port: int = 1, dest_port: int = 1) -> str:
+def conn(idx: int, connection: ConnectionSpec) -> str:
     return f"""<config key="connection_{idx}">
-<entry key="sourceID" type="xint" value="{source}"/>
-<entry key="destID" type="xint" value="{dest}"/>
-<entry key="sourcePort" type="xint" value="{source_port}"/>
-<entry key="destPort" type="xint" value="{dest_port}"/>
+<entry key="sourceID" type="xint" value="{connection.source}"/>
+<entry key="destID" type="xint" value="{connection.dest}"/>
+<entry key="sourcePort" type="xint" value="{connection.source_port}"/>
+<entry key="destPort" type="xint" value="{connection.dest_port}"/>
 </config>
 """
 
 
 def workflow_xml() -> str:
-    nodes = [
-        (1, "CSV Reader", 60, 180, 110, 80),
-        (2, "KPI Has Computer", 230, 180, 140, 80),
-        (3, "KPI Has Internet", 420, 180, 140, 80),
-        (4, "KPI Vulnerability Group", 610, 180, 160, 80),
-        (5, "KPI Low Income Performance", 820, 180, 190, 80),
-        (6, "Tree Target Label", 1050, 180, 150, 80),
-        (7, "KPI Computer Means", 230, 340, 150, 80),
-        (8, "KPI Internet Means", 420, 340, 150, 80),
-        (9, "KPI Vulnerability Means", 610, 340, 170, 80),
-        (10, "KPI Low Income Counts", 820, 340, 180, 80),
-        (11, "Tree Columns", 1050, 340, 130, 80),
-        (12, "Partitioning", 1240, 340, 130, 80),
-        (13, "Decision Tree Learner", 1430, 300, 160, 90),
-        (14, "Decision Tree View", 1630, 300, 150, 90),
-        (15, "Logistic Regression Learner", 1240, 500, 180, 90),
-        (16, "Logistic Regression Predictor", 1470, 500, 190, 90),
-        (17, "Logistic Surrogate Columns", 1690, 500, 180, 90),
-        (18, "Logistic Regression Tree Learner", 1910, 500, 210, 90),
-        (19, "Logistic Regression Tree View", 2150, 500, 200, 90),
-    ]
-    connections = [
-        conn(0, 1, 2),
-        conn(1, 2, 3),
-        conn(2, 3, 4),
-        conn(3, 4, 5),
-        conn(4, 5, 6),
-        conn(5, 6, 7),
-        conn(6, 6, 8),
-        conn(7, 6, 9),
-        conn(8, 6, 10),
-        conn(9, 6, 11),
-        conn(10, 11, 12),
-        conn(11, 12, 13),
-        conn(12, 13, 14),
-        conn(13, 12, 15),
-        conn(14, 15, 16, 1, 1),
-        conn(15, 11, 16, 1, 2),
-        conn(16, 16, 17),
-        conn(17, 17, 18),
-        conn(18, 18, 19),
-    ]
+    node_configs = "".join(node_ref(node) for node in WORKFLOW_NODES)
+    connection_configs = "".join(
+        conn(index, connection)
+        for index, connection in enumerate(WORKFLOW_CONNECTIONS)
+    )
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <config xmlns="http://www.knime.org/2008/09/XMLConfig" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.knime.org/2008/09/XMLConfig http://www.knime.org/XMLConfig_2008_09.xsd" key="workflow.knime">
 <entry key="created_by" type="xstring" value="3.7.0.v201812041331"/>
@@ -140,7 +185,7 @@ def workflow_xml() -> str:
 <entry key="lastEdited-when" type="xstring" value="2026-05-12 00:00:00 -0300"/>
 </config>
 <config key="nodeAnnotation">
-<entry key="text" type="xstring" value="Workflow KNIME nativo: nenhum script Python e chamado. KPIs via Rule Engine + GroupBy; arvore navegavel via Decision Tree Learner + Decision Tree View."/>
+<entry key="text" type="xstring" value="Workflow KNIME nativo: nenhum script Python e chamado. KPIs via Rule Engine + GroupBy; arvores navegaveis para Decision Tree e regressao logistica."/>
 <entry key="bgcolor" type="xint" value="16777164"/>
 <entry key="x-coordinate" type="xint" value="40"/>
 <entry key="y-coordinate" type="xint" value="70"/>
@@ -153,13 +198,13 @@ def workflow_xml() -> str:
 <entry key="annotation-version" type="xint" value="20151123"/>
 <config key="styles"/>
 </config>
-<entry key="customDescription" type="xstring" value="Workflow nativo KNIME para KPIs de negocio e arvore navegavel do ENEM 2019 a partir do CSV consolidado."/>
+<entry key="customDescription" type="xstring" value="Workflow nativo KNIME para KPIs de negocio, Decision Tree e arvore navegavel da regressao logistica do ENEM 2019."/>
 <entry key="state" type="xstring" value="IDLE"/>
 <config key="workflow_credentials"/>
 <config key="nodes">
-{''.join(node_ref(*n) for n in nodes)}</config>
+{node_configs}</config>
 <config key="connections">
-{''.join(connections)}</config>
+{connection_configs}</config>
 <config key="workflow_editor_settings">
 <entry key="workflow.editor.snapToGrid" type="xboolean" value="true"/>
 <entry key="workflow.editor.ShowGrid" type="xboolean" value="true"/>
@@ -173,7 +218,14 @@ def workflow_xml() -> str:
 """
 
 
-def base_node_settings(model: str, annotation: str, factory: str, node_name: str, bundle: str = "org.knime.base") -> str:
+def base_node_settings(
+    model: str,
+    annotation: str,
+    factory: str,
+    node_name: str,
+    bundle: str = "org.knime.base",
+    port_count: int = 1,
+) -> str:
     if bundle == "org.knime.jsnippets":
         bundle_name = "KNIME Java Snippet Nodes"
         feature_name = "KNIME Javasnippet"
@@ -232,9 +284,7 @@ def base_node_settings(model: str, annotation: str, factory: str, node_name: str
 <entry key="name" type="xstring" value="{node_name}"/>
 <entry key="hasContent" type="xboolean" value="false"/>
 <entry key="isInactive" type="xboolean" value="false"/>
-<config key="ports">
-<config key="port_1"><entry key="index" type="xint" value="1"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>
-</config>
+{ports_xml(port_count)}
 <config key="filestores"><entry key="file_store_location" type="xstring" isnull="true" value=""/><entry key="file_store_id" type="xstring" isnull="true" value=""/></config>
 </config>
 """
@@ -328,9 +378,8 @@ def csv_reader_settings() -> str:
 
 
 def rule_engine_settings(rules: list[str], new_column: str, annotation: str) -> str:
-    rules_xml = "\n".join(f'<entry key="{i}" type="xstring" value="{x(rule)}"/>' for i, rule in enumerate(rules))
     model = f"""<config key="model">
-<config key="rules"><entry key="array-size" type="xint" value="{len(rules)}"/>{rules_xml}</config>
+<config key="rules">{string_array_entries(rules)}</config>
 <entry key="new-column-name" type="xstring" value="{x(new_column)}"/>
 <entry key="replace-column-name" type="xstring" value=""/>
 <entry key="append-column" type="xboolean" value="true"/>
@@ -373,11 +422,10 @@ def groupby_settings(group_col: str, annotation: str, method: str = "Mean") -> s
 
 
 def column_filter_settings(included: list[str]) -> str:
-    inc = "\n".join(f'<entry key="{i}" type="xstring" value="{x(col)}"/>' for i, col in enumerate(included))
     model = f"""<config key="model">
 <config key="column-filter">
 <entry key="filter-type" type="xstring" value="STANDARD"/>
-<config key="included_names"><entry key="array-size" type="xint" value="{len(included)}"/>{inc}</config>
+<config key="included_names">{string_array_entries(included)}</config>
 <config key="excluded_names"><entry key="array-size" type="xint" value="0"/></config>
 <entry key="enforce_option" type="xstring" value="EnforceInclusion"/>
 <config key="name_pattern"><entry key="pattern" type="xstring" value=""/><entry key="type" type="xstring" value="Wildcard"/><entry key="caseSensitive" type="xboolean" value="true"/><entry key="excludeMatching" type="xboolean" value="false"/></config>
@@ -396,10 +444,12 @@ def partition_settings() -> str:
 <entry key="random_seed" type="xstring" value="42"/>
 <entry key="class_column" type="xstring" value="ALTO_DESEMPENHO_LABEL"/>
 </config>"""
-    text = base_node_settings(model, "80% treino / 20% teste", "org.knime.base.node.preproc.partition.PartitionNodeFactory", "Partitioning")
-    return text.replace(
-        '<config key="ports">\n<config key="port_1"><entry key="index" type="xint" value="1"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>\n</config>',
-        '<config key="ports">\n<config key="port_1"><entry key="index" type="xint" value="1"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>\n<config key="port_2"><entry key="index" type="xint" value="2"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>\n</config>',
+    return base_node_settings(
+        model,
+        "80% treino / 20% teste",
+        "org.knime.base.node.preproc.partition.PartitionNodeFactory",
+        "Partitioning",
+        port_count=2,
     )
 
 
@@ -408,8 +458,8 @@ def decision_tree_settings() -> str:
 
 
 def decision_tree_settings_for(target_column: str, annotation: str) -> str:
-    model = """<config key="model">
-<entry key="classifyColumn" type="xstring" value="__TARGET__"/>
+    model = f"""<config key="model">
+<entry key="classifyColumn" type="xstring" value="{x(target_column)}"/>
 <entry key="numverRecordsToView" type="xint" value="10000"/>
 <entry key="minNumberRecordsPerNode" type="xint" value="1000"/>
 <entry key="pruningMethod" type="xstring" value="No pruning"/>
@@ -425,7 +475,7 @@ def decision_tree_settings_for(target_column: str, annotation: str) -> str:
 <entry key="CFG_MISSINGSTRATEGY" type="xstring" value="lastPrediction"/>
 <entry key="useFirstSplitColumn" type="xboolean" value="false"/>
 <entry key="firstSplitColumn" type="xstring" value="ATRASO_ESCOLAR"/>
-</config>""".replace("__TARGET__", x(target_column))
+</config>"""
     return base_node_settings(model, annotation, "org.knime.base.node.mine.decisiontree2.learner2.DecisionTreeLearnerNodeFactory3", "Decision Tree Learner")
 
 
@@ -437,26 +487,21 @@ def decision_tree_view_settings() -> str:
 
 
 def logistic_regression_settings() -> str:
-    cols_xml = "\n".join(f'<entry key="{i}" type="xstring" value="{x(col)}"/>' for i, col in enumerate(LOGREG_FEATURE_COLUMNS))
     model = f"""<config key="model">
 <entry key="target" type="xstring" value="ALTO_DESEMPENHO_LABEL"/>
 <config key="included_columns">
-<entry key="array-size" type="xint" value="{len(LOGREG_FEATURE_COLUMNS)}"/>
-{cols_xml}
+{string_array_entries(LOGREG_FEATURE_COLUMNS)}
 </config>
 <entry key="included_columns_use_all" type="xboolean" value="false"/>
 <entry key="sort_target_categories" type="xboolean" value="true"/>
 <entry key="sort_includes_categories" type="xboolean" value="true"/>
 </config>"""
-    text = base_node_settings(
+    return base_node_settings(
         model,
         "Treina regressao logistica nativa",
         "org.knime.base.node.mine.regression.logistic.learner.LogRegLearnerNodeFactory",
         "Logistic Regression Learner",
-    )
-    return text.replace(
-        '<config key="ports">\n<config key="port_1"><entry key="index" type="xint" value="1"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>\n</config>',
-        '<config key="ports">\n<config key="port_1"><entry key="index" type="xint" value="1"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>\n<config key="port_2"><entry key="index" type="xint" value="2"/><entry key="port_dir_location" type="xstring" isnull="true" value=""/></config>\n</config>',
+        port_count=2,
     )
 
 
@@ -514,7 +559,7 @@ O workflow le:
 
 Este workflow nativo parte do CSV consolidado `enem_2019_filtrado_reduzido_final.csv`.
 A limpeza pesada da base bruta e o feature engineering completo ainda estao
-materializados nesse CSV de entrada. Os KPIs e a arvore navegavel sao executados
+materializados nesse CSV de entrada. Os KPIs e as arvores navegaveis sao executados
 com nos KNIME nativos.
 """
 
@@ -579,8 +624,8 @@ def build() -> None:
         "workflow.knime": workflow_xml(),
         ".project": project_xml(),
         ".savedWithData": "Do not delete this file!\nThis file serves to indicate that the workflow was written as part of the usual save routine (not exported).\n",
-        "workflow-metadata.xml": """<?xml version="1.0" encoding="UTF-8"?><workflow-metadata content-type="text/plain" xmlns="http://www.knime.org/core/node/workflow/metadata/v1.0"><last-modified>2026-05-12T00:00:00.000-03:00</last-modified><description>Workflow nativo KNIME para KPIs e arvore navegavel do ENEM 2019.</description><tags><tag>enem</tag><tag>knime native</tag><tag>decision tree</tag></tags></workflow-metadata>\n""",
-        "workflowset.meta": """<?xml version="1.0" encoding="UTF-8"?><KNIMEMetaInfo nrOfElements="1" xmlns="http://www.knime.org/2.9/metainfo"><element form="multiline" name="Comments" read-only="false">Workflow nativo KNIME para KPIs e arvore navegavel do ENEM 2019.</element></KNIMEMetaInfo>\n""",
+        "workflow-metadata.xml": """<?xml version="1.0" encoding="UTF-8"?><workflow-metadata content-type="text/plain" xmlns="http://www.knime.org/core/node/workflow/metadata/v1.0"><last-modified>2026-05-12T00:00:00.000-03:00</last-modified><description>Workflow nativo KNIME para KPIs, Decision Tree e arvore da regressao logistica do ENEM 2019.</description><tags><tag>enem</tag><tag>knime native</tag><tag>decision tree</tag><tag>logistic regression</tag></tags></workflow-metadata>\n""",
+        "workflowset.meta": """<?xml version="1.0" encoding="UTF-8"?><KNIMEMetaInfo nrOfElements="1" xmlns="http://www.knime.org/2.9/metainfo"><element form="multiline" name="Comments" read-only="false">Workflow nativo KNIME para KPIs, Decision Tree e arvore da regressao logistica do ENEM 2019.</element></KNIMEMetaInfo>\n""",
         "README_IMPORT.md": readme_import(),
         ".artifacts/workflow-configuration.json": "{}\n",
         ".artifacts/workflow-configuration-representation.json": "{}\n",

@@ -4,7 +4,8 @@
 <config key="flow_stack"/>
 <config key="internal_node_subsettings"><entry key="memory_policy" type="xstring" value="CacheSmallInMemory"/></config>
 <config key="model">
-<config key="rules"><entry key="array-size" type="xint" value="2"/><entry key="0" type="xstring" value="$Q025$ = &quot;B&quot; =&gt; &quot;com_internet&quot;"/>
+<config key="rules"><entry key="array-size" type="xint" value="2"/>
+<entry key="0" type="xstring" value="$Q025$ = &quot;B&quot; =&gt; &quot;com_internet&quot;"/>
 <entry key="1" type="xstring" value="TRUE =&gt; &quot;sem_internet&quot;"/></config>
 <entry key="new-column-name" type="xstring" value="KPI_INTERNET"/>
 <entry key="replace-column-name" type="xstring" value=""/>

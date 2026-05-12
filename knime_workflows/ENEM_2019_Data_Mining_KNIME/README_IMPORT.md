@@ -27,5 +27,5 @@ O workflow le:
 
 Este workflow nativo parte do CSV consolidado `enem_2019_filtrado_reduzido_final.csv`.
 A limpeza pesada da base bruta e o feature engineering completo ainda estao
-materializados nesse CSV de entrada. Os KPIs e a arvore navegavel sao executados
+materializados nesse CSV de entrada. Os KPIs e as arvores navegaveis sao executados
 com nos KNIME nativos.
